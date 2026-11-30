@@ -29,6 +29,7 @@ import {
   getEvaluations,
   saveEvaluation,
   type EvaluationRecord,
+  type SaveEvaluationInput,
 } from "@/lib/evaluation-db"
 
 const initialNote = {
@@ -244,7 +245,7 @@ export function App() {
       return
     }
 
-    const record: EvaluationRecord = {
+    const record: SaveEvaluationInput = {
       timestamp: Date.now(),
       wine: { id: wine.id, year: wine.year, exam: wine.exam, name: wine.wine },
       answers: note,

@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react"
 
-import { ArrowClockwiseIcon, TimerIcon } from "@phosphor-icons/react"
+import {
+  ArrowClockwiseIcon,
+  CaretDownIcon,
+  CheckIcon,
+  CopyIcon,
+  TimerIcon,
+  TrashIcon,
+} from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -9,9 +16,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { examWines, type ExamWine } from "@/data/wines"
+import {
+  deleteEvaluation,
+  getEvaluations,
+  saveEvaluation,
+  type EvaluationRecord,
+} from "@/lib/evaluation-db"
 
 const initialNote = {
   varietyOrigin: "",
@@ -36,11 +54,144 @@ function formatTime(totalSeconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
 }
 
+function formatDateTime(timestamp: number) {
+  return new Date(timestamp).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
+}
+
+function formatEvaluationText(record: EvaluationRecord) {
+  const answers: Array<[string, string]> = [
+    ["Variety & Origin", record.answers.varietyOrigin],
+    ["Quality", record.answers.quality],
+    ["Winemaking", record.answers.winemaking],
+    ["Commercial Potential", record.answers.commercialPotential],
+  ]
+
+  const lines = [
+    "Wine Evaluation",
+    `Date: ${formatDateTime(record.timestamp)}`,
+    `Wine: ${record.wine.name}`,
+    `Exam: ${record.wine.exam} ${record.wine.year}`,
+    `Time taken: ${
+      record.timeTakenMs === null
+        ? "—"
+        : formatTime(Math.floor(record.timeTakenMs / 1000))
+    }`,
+    "",
+  ]
+
+  for (const [label, value] of answers) {
+    lines.push(`${label}:`, value.trim() || "—", "")
+  }
+
+  return lines.join("\n").trim()
+}
+
+function EvaluationItem({
+  record,
+  onDelete,
+}: {
+  record: EvaluationRecord
+  onDelete: (id: number) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const answers: Array<[string, string]> = [
+    ["Variety & Origin", record.answers.varietyOrigin],
+    ["Quality", record.answers.quality],
+    ["Winemaking", record.answers.winemaking],
+    ["Commercial Potential", record.answers.commercialPotential],
+  ]
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(formatEvaluationText(record))
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch (error) {
+      console.error("Failed to copy evaluation", error)
+    }
+  }
+
+  function handleDelete() {
+    if (record.id !== undefined) {
+      onDelete(record.id)
+    }
+  }
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <div className="overflow-hidden rounded-lg ring-1 ring-foreground/10">
+        <CollapsibleTrigger className="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-muted/50">
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {formatDateTime(record.timestamp)}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+            {record.wine.name}
+          </span>
+          <CaretDownIcon
+            className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="border-t border-border px-4 py-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>
+                {record.wine.year} &middot; {record.wine.exam}
+              </span>
+              <span>
+                Time taken:{" "}
+                {record.timeTakenMs === null
+                  ? "—"
+                  : formatTime(Math.floor(record.timeTakenMs / 1000))}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleCopy}
+                aria-label="Copy evaluation to clipboard"
+              >
+                {copied ? <CheckIcon className="text-primary" /> : <CopyIcon />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleDelete}
+                aria-label="Delete evaluation"
+              >
+                <TrashIcon className="hover:text-destructive" />
+              </Button>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-col gap-3">
+            {answers.map(([label, value]) => (
+              <div key={label}>
+                <p className="text-xs font-medium">{label}</p>
+                <p className="mt-0.5 text-sm whitespace-pre-wrap">{value}</p>
+              </div>
+            ))}
+          </div>
+        </CollapsibleContent>
+      </div>
+    </Collapsible>
+  )
+}
+
 export function App() {
   const [note, setNote] = useState(initialNote)
   const [wine, setWine] = useState<ExamWine | null>(null)
   const [revealing, setRevealing] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
+  const [revealedAt, setRevealedAt] = useState<number | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+  const [evaluations, setEvaluations] = useState<EvaluationRecord[]>([])
 
   const timerRunning = secondsLeft !== null && secondsLeft > 0
 
@@ -56,6 +207,15 @@ export function App() {
     return () => window.clearInterval(id)
   }, [timerRunning])
 
+  useEffect(() => {
+    getEvaluations()
+      .then(setEvaluations)
+      .catch((error) => console.error("Failed to load evaluations", error))
+  }, [])
+
+  const missingAnswers =
+    submitted && !Object.values(note).some((value) => value.trim())
+
   function updateField(field: keyof typeof initialNote, value: string) {
     setNote((prev) => ({ ...prev, [field]: value }))
   }
@@ -66,20 +226,55 @@ export function App() {
       setWine(pickRandomWine())
       setRevealing(false)
       setSecondsLeft(TIMER_SECONDS)
+      setRevealedAt(Date.now())
     }, 180)
   }
 
   function refreshWine() {
     setWine(pickRandomWine(wine?.id))
     setSecondsLeft(TIMER_SECONDS)
+    setRevealedAt(Date.now())
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    if (!wine || !Object.values(note).some((value) => value.trim())) {
+      setSubmitted(true)
+      return
+    }
+
+    const record: EvaluationRecord = {
+      timestamp: Date.now(),
+      wine: { id: wine.id, year: wine.year, exam: wine.exam, name: wine.wine },
+      answers: note,
+      timeTakenMs: revealedAt === null ? null : Date.now() - revealedAt,
+    }
+
+    try {
+      await saveEvaluation(record)
+      setEvaluations(await getEvaluations())
+      setNote(initialNote)
+      setWine(null)
+      setSecondsLeft(null)
+      setRevealedAt(null)
+      setSubmitted(false)
+    } catch (error) {
+      console.error("Failed to save evaluation", error)
+    }
+  }
+
+  async function handleDeleteEvaluation(id: number) {
+    try {
+      await deleteEvaluation(id)
+      setEvaluations((prev) => prev.filter((record) => record.id !== id))
+    } catch (error) {
+      console.error("Failed to delete evaluation", error)
+    }
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center p-6">
+    <div className="flex min-h-svh flex-col items-center gap-6 p-6 pt-12">
       <Card className="w-full max-w-2xl">
         <CardHeader>
           <CardTitle>Wine Evaluation</CardTitle>
@@ -175,10 +370,37 @@ export function App() {
               </Field>
             </FieldGroup>
           </CardContent>
-          <CardFooter className="mt-10 justify-end">
-            <Button type="submit">Submit</Button>
+          <CardFooter className="mt-10 flex-col items-end gap-2">
+            {missingAnswers && (
+              <p className="text-xs text-destructive">
+                Fill in at least one field before submitting.
+              </p>
+            )}
+            <Button type="submit" disabled={!wine}>
+              Submit
+            </Button>
           </CardFooter>
         </form>
+      </Card>
+      <Card className="w-full max-w-2xl">
+        <CardHeader>
+          <CardTitle>Previous Evaluations</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {evaluations.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No evaluations saved yet.
+            </p>
+          ) : (
+            evaluations.map((record) => (
+              <EvaluationItem
+                key={record.id ?? record.timestamp}
+                record={record}
+                onDelete={handleDeleteEvaluation}
+              />
+            ))
+          )}
+        </CardContent>
       </Card>
     </div>
   )

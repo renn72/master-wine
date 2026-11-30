@@ -176,7 +176,7 @@ export function App() {
             </FieldGroup>
           </CardContent>
           <CardFooter className="mt-10 justify-end">
-            <Button type="submit">Save evaluation</Button>
+            <Button type="submit">Submit</Button>
           </CardFooter>
         </form>
       </Card>

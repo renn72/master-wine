@@ -1,5 +1,6 @@
 import { useState } from "react"
 
+import { ArrowClockwiseIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -10,6 +11,7 @@ import {
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
+import { examWines, type ExamWine } from "@/data/wines"
 
 const initialNote = {
   varietyOrigin: "",
@@ -18,11 +20,33 @@ const initialNote = {
   commercialPotential: "",
 }
 
+function pickRandomWine(currentId?: number): ExamWine {
+  let next = examWines[Math.floor(Math.random() * examWines.length)]
+  while (next.id === currentId) {
+    next = examWines[Math.floor(Math.random() * examWines.length)]
+  }
+  return next
+}
+
 export function App() {
   const [note, setNote] = useState(initialNote)
+  const [wine, setWine] = useState<ExamWine | null>(null)
+  const [revealing, setRevealing] = useState(false)
 
   function updateField(field: keyof typeof initialNote, value: string) {
     setNote((prev) => ({ ...prev, [field]: value }))
+  }
+
+  function revealWine() {
+    setRevealing(true)
+    window.setTimeout(() => {
+      setWine(pickRandomWine())
+      setRevealing(false)
+    }, 180)
+  }
+
+  function refreshWine() {
+    setWine(pickRandomWine(wine?.id))
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -37,6 +61,36 @@ export function App() {
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent>
+            <div className="mb-4 flex min-h-14 items-center justify-center">
+              {wine ? (
+                <div className="flex items-center justify-center gap-2">
+                  <p
+                    key={wine.id}
+                    className="wine-reveal max-w-md rounded-full bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground"
+                  >
+                    {wine.wine}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={refreshWine}
+                    aria-label="New wine"
+                  >
+                    <ArrowClockwiseIcon />
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={revealWine}
+                  className={`h-10 px-8 text-sm ${revealing ? "reveal-exit" : ""}`}
+                >
+                  Reveal Wine
+                </Button>
+              )}
+            </div>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="variety-origin">

@@ -1,32 +1,32 @@
-import { useState } from "react"
+import { useState } from "react";
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Textarea } from "@/components/ui/textarea"
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
 
 const initialNote = {
   varietyOrigin: "",
   quality: "",
   winemaking: "",
   commercialPotential: "",
-}
+};
 
 export function App() {
-  const [note, setNote] = useState(initialNote)
+  const [note, setNote] = useState(initialNote);
 
   function updateField(field: keyof typeof initialNote, value: string) {
-    setNote((prev) => ({ ...prev, [field]: value }))
+    setNote((prev) => ({ ...prev, [field]: value }));
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+    event.preventDefault();
   }
 
   return (
@@ -82,13 +82,13 @@ export function App() {
               </Field>
             </FieldGroup>
           </CardContent>
-          <CardFooter className="justify-end">
+          <CardFooter className="justify-end mt-10">
             <Button type="submit">Save evaluation</Button>
           </CardFooter>
         </form>
       </Card>
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

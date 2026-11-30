@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>vite-app</title>
+    <script>
+      const stored = localStorage.getItem("mw-theme");
+      const theme =
+        stored === "light" || stored === "dark" || stored === "system"
+          ? stored
+          : "dark";
+      const resolved =
+        theme === "system"
+          ? matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light"
+          : theme;
+      document.documentElement.classList.add(resolved);
+    </script>
+    <style>html{background:oklch(100% 0 0)}html.dark{background:oklch(14.8% .004 228.8)}</style>
+    <script type="module" crossorigin src="./assets/index-psxCcFtp.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-bCWExnzh.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

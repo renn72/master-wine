@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
-import { ArrowClockwiseIcon } from "@phosphor-icons/react"
+import { ArrowClockwiseIcon, TimerIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -20,6 +20,8 @@ const initialNote = {
   commercialPotential: "",
 }
 
+const TIMER_SECONDS = 600
+
 function pickRandomWine(currentId?: number): ExamWine {
   let next = examWines[Math.floor(Math.random() * examWines.length)]
   while (next.id === currentId) {
@@ -28,10 +30,31 @@ function pickRandomWine(currentId?: number): ExamWine {
   return next
 }
 
+function formatTime(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+}
+
 export function App() {
   const [note, setNote] = useState(initialNote)
   const [wine, setWine] = useState<ExamWine | null>(null)
   const [revealing, setRevealing] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
+
+  const timerRunning = secondsLeft !== null && secondsLeft > 0
+
+  useEffect(() => {
+    if (!timerRunning) {
+      return undefined
+    }
+
+    const id = window.setInterval(() => {
+      setSecondsLeft((s) => (s === null || s <= 0 ? s : s - 1))
+    }, 1000)
+
+    return () => window.clearInterval(id)
+  }, [timerRunning])
 
   function updateField(field: keyof typeof initialNote, value: string) {
     setNote((prev) => ({ ...prev, [field]: value }))
@@ -42,6 +65,7 @@ export function App() {
     window.setTimeout(() => {
       setWine(pickRandomWine())
       setRevealing(false)
+      setSecondsLeft(TIMER_SECONDS)
     }, 180)
   }
 
@@ -63,22 +87,36 @@ export function App() {
           <CardContent>
             <div className="mb-4 flex min-h-14 items-center justify-center">
               {wine ? (
-                <div className="flex items-center justify-center gap-2">
-                  <p
-                    key={wine.id}
-                    className="wine-reveal max-w-md rounded-full bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground"
-                  >
-                    {wine.wine}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={refreshWine}
-                    aria-label="New wine"
-                  >
-                    <ArrowClockwiseIcon />
-                  </Button>
+                <div className="flex flex-col items-center gap-3">
+                  {secondsLeft !== null && (
+                    <div
+                      className={`wine-reveal flex items-center gap-1.5 text-xs font-medium tabular-nums ${
+                        secondsLeft < 60
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      <TimerIcon className="size-3.5" />
+                      {formatTime(secondsLeft)}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-center gap-2">
+                    <p
+                      key={wine.id}
+                      className="wine-reveal max-w-md rounded-full bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground"
+                    >
+                      {wine.wine}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={refreshWine}
+                      aria-label="New wine"
+                    >
+                      <ArrowClockwiseIcon />
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <Button

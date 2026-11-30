@@ -42,14 +42,13 @@ function openDb(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = () => {
       const db = request.result
-      const store = request.transaction?.objectStore(STORE_NAME)
 
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, {
-          keyPath: "id",
-          autoIncrement: true,
-        })
-      }
+      const store = db.objectStoreNames.contains(STORE_NAME)
+        ? request.transaction?.objectStore(STORE_NAME)
+        : db.createObjectStore(STORE_NAME, {
+            keyPath: "id",
+            autoIncrement: true,
+          })
 
       if (store && !store.indexNames.contains(VERSION_INDEX)) {
         store.createIndex(VERSION_INDEX, "version")

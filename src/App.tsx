@@ -71,6 +71,7 @@ export function App() {
 
   function refreshWine() {
     setWine(pickRandomWine(wine?.id))
+    setSecondsLeft(TIMER_SECONDS)
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -90,13 +91,13 @@ export function App() {
                 <div className="flex flex-col items-center gap-3">
                   {secondsLeft !== null && (
                     <div
-                      className={`wine-reveal flex items-center gap-1.5 text-xs font-medium tabular-nums ${
+                      className={`wine-reveal flex items-center gap-1.5 text-sm font-medium tabular-nums ${
                         secondsLeft < 60
                           ? "text-destructive"
                           : "text-muted-foreground"
                       }`}
                     >
-                      <TimerIcon className="size-3.5" />
+                      <TimerIcon className="size-4" />
                       {formatTime(secondsLeft)}
                     </div>
                   )}

@@ -1,8 +1,9 @@
 import type { Exam } from "@/data/wines"
 
 const DB_NAME = "master-wine"
-const DB_VERSION = 2
-const STORE_NAME = "evaluations"
+const DB_VERSION = 3
+const EVALUATIONS_STORE = "evaluations"
+const ANSWERS_STORE = "question_answers"
 const VERSION_INDEX = "version"
 
 export const SCHEMA_VERSION = "1.0"
@@ -30,10 +31,39 @@ export type EvaluationRecord = {
   timeTakenMs: number | null
 }
 
-export type SaveEvaluationInput = Omit<EvaluationRecord, "id" | "version">
-
 type StoredEvaluation = Omit<EvaluationRecord, "version"> & {
   version?: string
+}
+
+export type SaveEvaluationInput = Omit<EvaluationRecord, "id" | "version">
+
+export type StoredQuestion = {
+  id: number
+  year: number
+  exam: Exam
+  paper: string
+  text: string
+}
+
+export type QuestionAnswerRecord = {
+  id?: number
+  version: string
+  timestamp: number
+  question: StoredQuestion
+  wineIds: number[]
+  answer: string
+  timeTakenMs: number | null
+}
+
+export type SaveQuestionAnswerInput = Omit<
+  QuestionAnswerRecord,
+  "id" | "version"
+>
+
+function ensureStore(db: IDBDatabase, name: string) {
+  if (!db.objectStoreNames.contains(name)) {
+    db.createObjectStore(name, { keyPath: "id", autoIncrement: true })
+  }
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -42,16 +72,16 @@ function openDb(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = () => {
       const db = request.result
+      const transaction = request.transaction
 
-      const store = db.objectStoreNames.contains(STORE_NAME)
-        ? request.transaction?.objectStore(STORE_NAME)
-        : db.createObjectStore(STORE_NAME, {
-            keyPath: "id",
-            autoIncrement: true,
-          })
+      ensureStore(db, EVALUATIONS_STORE)
+      ensureStore(db, ANSWERS_STORE)
 
-      if (store && !store.indexNames.contains(VERSION_INDEX)) {
-        store.createIndex(VERSION_INDEX, "version")
+      for (const name of [EVALUATIONS_STORE, ANSWERS_STORE]) {
+        const store = transaction?.objectStore(name)
+        if (store && !store.indexNames.contains(VERSION_INDEX)) {
+          store.createIndex(VERSION_INDEX, "version")
+        }
       }
     }
 
@@ -61,14 +91,15 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 function withStore<T>(
+  storeName: string,
   mode: IDBTransactionMode,
   operation: (store: IDBObjectStore) => IDBRequest<T>
 ): Promise<T> {
   return openDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, mode)
-        const request = operation(transaction.objectStore(STORE_NAME))
+        const transaction = db.transaction(storeName, mode)
+        const request = operation(transaction.objectStore(storeName))
 
         transaction.oncomplete = () => {
           db.close()
@@ -83,23 +114,18 @@ function withStore<T>(
   )
 }
 
-export async function saveEvaluation(
-  record: SaveEvaluationInput
+async function stampLegacyRecords(
+  storeName: string,
+  records: Array<Record<string, unknown>>
 ): Promise<void> {
-  await withStore("readwrite", (store) =>
-    store.add({ ...record, version: SCHEMA_VERSION })
-  )
-}
-
-async function stampLegacyRecords(records: StoredEvaluation[]): Promise<void> {
   if (records.length === 0) {
     return
   }
 
   const db = await openDb()
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite")
-    const store = transaction.objectStore(STORE_NAME)
+    const transaction = db.transaction(storeName, "readwrite")
+    const store = transaction.objectStore(storeName)
 
     for (const record of records) {
       store.put({ ...record, version: SCHEMA_VERSION })
@@ -117,15 +143,24 @@ async function stampLegacyRecords(records: StoredEvaluation[]): Promise<void> {
   })
 }
 
+export async function saveEvaluation(
+  record: SaveEvaluationInput
+): Promise<void> {
+  await withStore(EVALUATIONS_STORE, "readwrite", (store) =>
+    store.add({ ...record, version: SCHEMA_VERSION })
+  )
+}
+
 export async function getEvaluations(): Promise<EvaluationRecord[]> {
   const records = await withStore(
+    EVALUATIONS_STORE,
     "readonly",
     (store) => store.getAll() as IDBRequest<StoredEvaluation[]>
   )
 
   const legacy = records.filter((record) => record.version === undefined)
   if (legacy.length > 0) {
-    await stampLegacyRecords(legacy)
+    await stampLegacyRecords(EVALUATIONS_STORE, legacy)
   }
 
   return records
@@ -134,5 +169,26 @@ export async function getEvaluations(): Promise<EvaluationRecord[]> {
 }
 
 export async function deleteEvaluation(id: number): Promise<void> {
-  await withStore("readwrite", (store) => store.delete(id))
+  await withStore(EVALUATIONS_STORE, "readwrite", (store) => store.delete(id))
+}
+
+export async function saveQuestionAnswer(
+  record: SaveQuestionAnswerInput
+): Promise<void> {
+  await withStore(ANSWERS_STORE, "readwrite", (store) =>
+    store.add({ ...record, version: SCHEMA_VERSION })
+  )
+}
+
+export async function getQuestionAnswers(): Promise<QuestionAnswerRecord[]> {
+  const records = await withStore(
+    ANSWERS_STORE,
+    "readonly",
+    (store) => store.getAll() as IDBRequest<QuestionAnswerRecord[]>
+  )
+  return records.sort((a, b) => b.timestamp - a.timestamp)
+}
+
+export async function deleteQuestionAnswer(id: number): Promise<void> {
+  await withStore(ANSWERS_STORE, "readwrite", (store) => store.delete(id))
 }
